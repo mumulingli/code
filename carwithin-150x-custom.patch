@@ -1,0 +1,246 @@
+--- baseline/android/app/src/main/java/com/example/carwithin/MainActivity.kt	2026-12-15 12:18:31.766743124 +0800
++++ work/android/app/src/main/java/com/example/carwithin/MainActivity.kt	2026-12-15 12:03:02.058743437 +0800
+@@ -684,11 +684,12 @@
+                                                     navigationPreferences.edit().putBoolean("full_amap", enabled).apply()
+                                                 })
+                                             })
+-                                            if ((fullAmapEnabled || state.model == InstrumentModel.CFMOTO_800MTX ||
+-                                                    state.model == InstrumentModel.ZONTES_150X) &&
+-                                                state.model != InstrumentModel.BROWSER) {
++                                            if (state.model != InstrumentModel.BROWSER) {
+                                                 Rule()
+                                                 var resolutionExpanded by remember { mutableStateOf(false) }
++                                                var customCanvasDialog by remember { mutableStateOf(false) }
++                                                var customWidth by remember { mutableStateOf("") }
++                                                var customHeight by remember { mutableStateOf("") }
+                                                 Box {
+                                                     val currentCanvas = service?.resolvedCanvasFor(state.resolutionMode, state.model)
+                                                         ?: (state.resolvedCanvasWidth to state.resolvedCanvasHeight)
+@@ -696,7 +697,8 @@
+                                                         CarLifeResolutionMode.PHONE_PROPORTIONAL,
+                                                         CarLifeResolutionMode.INSTRUMENT_SMOOTH,
+                                                         CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL,
+-                                                        CarLifeResolutionMode.ZONTES_150X_SAFE ->
++                                                        CarLifeResolutionMode.ZONTES_150X_SAFE,
++                                                        CarLifeResolutionMode.CUSTOM ->
+                                                             "${state.resolutionMode.title}（${currentCanvas.first}×${currentCanvas.second}）"
+                                                         else -> state.resolutionMode.title
+                                                     }
+@@ -705,11 +707,13 @@
+                                                     DropdownMenu(resolutionExpanded, { resolutionExpanded = false }) {
+                                                         CarLifeResolutionMode.entries.forEach { mode ->
+                                                             val size = service?.resolvedCanvasFor(mode, state.model)
+-                                                            val label = when (mode) {
+-                                                                CarLifeResolutionMode.PHONE_PROPORTIONAL,
+-                                                                CarLifeResolutionMode.INSTRUMENT_SMOOTH,
+-                                                                CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL,
+-                                                                CarLifeResolutionMode.ZONTES_150X_SAFE ->
++                                                            val label = when {
++                                                                mode == CarLifeResolutionMode.CUSTOM ->
++                                                                    "${mode.title} · 输入宽×高（${mode.note}）"
++                                                                mode == CarLifeResolutionMode.PHONE_PROPORTIONAL ||
++                                                                mode == CarLifeResolutionMode.INSTRUMENT_SMOOTH ||
++                                                                mode == CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL ||
++                                                                mode == CarLifeResolutionMode.ZONTES_150X_SAFE ->
+                                                                     if (size != null) "${mode.title} · ${size.first}×${size.second}（${mode.note}）"
+                                                                     else "${mode.title}（${mode.note}）"
+                                                                 else -> "${mode.title}（${mode.note}）"
+@@ -716,6 +720,13 @@
+                                                             }
+                                                             DropdownMenuItem(text = { Text(label) }, onClick = {
+-                                                                service?.selectResolutionMode(mode)
++                                                                if (mode == CarLifeResolutionMode.CUSTOM) {
++                                                                    val c = service?.customCanvas() ?: (1280 to 504)
++                                                                    customWidth = c.first.toString()
++                                                                    customHeight = c.second.toString()
++                                                                    customCanvasDialog = true
++                                                                } else {
++                                                                    service?.selectResolutionMode(mode)
++                                                                }
+                                                                 resolutionExpanded = false
+                                                             })
+                                                         }
+@@ -722,5 +733,43 @@
+                                                     }
+                                                 }
++                                                if (customCanvasDialog) {
++                                                    val parsedW = customWidth.trim().toIntOrNull()
++                                                    val parsedH = customHeight.trim().toIntOrNull()
++                                                    val valid = parsedW != null && parsedH != null &&
++                                                        parsedW in 320..1920 && parsedH in 240..1080
++                                                    AlertDialog(
++                                                        onDismissRequest = { customCanvasDialog = false },
++                                                        title = { Text("自定义画布分辨率") },
++                                                        text = {
++                                                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
++                                                                Text("输入 CarLife 虚拟屏的宽和高（像素）。改完立即生效，无需重装。",
++                                                                    style = MaterialTheme.typography.bodySmall,
++                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
++                                                                androidx.compose.material3.OutlinedTextField(
++                                                                    customWidth, { customWidth = it }, singleLine = true,
++                                                                    label = { Text("宽度 320–1920") },
++                                                                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
++                                                                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
++                                                                androidx.compose.material3.OutlinedTextField(
++                                                                    customHeight, { customHeight = it }, singleLine = true,
++                                                                    label = { Text("高度 240–1080") },
++                                                                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
++                                                                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
++                                                                if (!valid) Text("请输入有效尺寸，或点下方恢复默认 1280×504。",
++                                                                    style = MaterialTheme.typography.bodySmall,
++                                                                    color = MaterialTheme.colorScheme.error)
++                                                            }
++                                                        },
++                                                        confirmButton = {
++                                                            TextButton(enabled = valid, onClick = {
++                                                                service?.setCustomCanvas(parsedW!!, parsedH!!)
++                                                                customCanvasDialog = false
++                                                            }) { Text("应用") }
++                                                        },
++                                                        dismissButton = {
++                                                            TextButton(onClick = { customCanvasDialog = false }) { Text("取消") }
++                                                        })
++                                                }
+                                             }
+                                             Rule()
+                                             Setting(Icons.Outlined.CheckCircle, if (unrestricted) Green else Orange, "锁屏继续投屏",
+@@ -805,6 +854,27 @@
+                                         }
+                                     }
+                                     Group("连接日志") {
++                                        Setting(Icons.Outlined.Share, Indigo, "导出日志", "分享给排查问题", chevron = false) {
++                                            val file = service?.exportLogFile()
++                                            if (file == null) {
++                                                android.widget.Toast.makeText(this@MainActivity, "暂无可导出的日志", android.widget.Toast.LENGTH_SHORT).show()
++                                            } else {
++                                                try {
++                                                    val uri = androidx.core.content.FileProvider.getUriForFile(
++                                                        this@MainActivity, "${packageName}.updates", file)
++                                                    startActivity(android.content.Intent.createChooser(
++                                                        android.content.Intent(android.content.Intent.ACTION_SEND)
++                                                            .setType("text/plain")
++                                                            .putExtra(android.content.Intent.EXTRA_STREAM, uri)
++                                                            .putExtra(android.content.Intent.EXTRA_SUBJECT, "CarWithin 运行日志")
++                                                            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION),
++                                                        "导出日志"))
++                                                } catch (e: Exception) {
++                                                    android.widget.Toast.makeText(this@MainActivity, "导出失败：${e.message}", android.widget.Toast.LENGTH_SHORT).show()
++                                                }
++                                            }
++                                        }
++                                        Rule()
+                                         if (state.logs.isEmpty()) Text("暂无日志", Modifier.padding(16.dp))
+                                         else state.logs.forEach { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                                             style = MaterialTheme.typography.bodySmall) }
+--- baseline/android/app/src/main/java/com/example/carwithin/ProjectionService.kt	2026-12-15 12:18:31.766743124 +0800
++++ work/android/app/src/main/java/com/example/carwithin/ProjectionService.kt	2026-12-15 12:03:02.058743437 +0800
+@@ -37,6 +37,7 @@
+     HD_720("1280×720", "16:9 偏大字"),
+     SD_480("848×480", "原版小屏大字"),
+     ZONTES_150X_SAFE("升仕 150X 安全区", "1280×504·避开仪表上下栏"),
++    CUSTOM("自定义", "手动输入任意宽×高"),
+ }
+ 
+ private val DEFAULT_CARLIFE_RESOLUTION_MODE = CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL
+@@ -74,6 +75,12 @@
+     return align8(w * scale, limitW) to align8(h * scale, limitH)
+ }
+ 
++/** 自定义画布的合法范围与规整：8 的倍数对齐，限制在 320..1920。 */
++internal fun normalizeCustomCanvas(width: Int, height: Int): Pair<Int, Int> {
++    fun align(v: Int) = ((v.coerceIn(320, 1920) / 8.0) + 0.5).toInt().times(8).coerceIn(320, 1920)
++    return align(width) to align(height)
++}
++
+ internal fun resolveCarLifeCanvas(
+     mode: CarLifeResolutionMode,
+     model: InstrumentModel,
+@@ -80,6 +87,9 @@
+     phoneWidth: Int,
+     phoneHeight: Int,
++    customSize: Pair<Int, Int>? = null,
+ ): Pair<Int, Int> = when (mode) {
++    CarLifeResolutionMode.CUSTOM -> customSize?.takeIf { it.first in 320..1920 && it.second in 320..1920 }
++        ?: (1280 to 504)
+     CarLifeResolutionMode.PHONE_PROPORTIONAL ->
+         proportionalCanvasSize(phoneWidth, phoneHeight, forceLandscape = true)
+     CarLifeResolutionMode.INSTRUMENT_SMOOTH -> {
+@@ -313,7 +323,7 @@
+         val savedResMode = CarLifeResolutionMode.entries.find { it.name == savedResKey }
+             ?: defaultCarLifeResolutionMode(initialModel)
+         val (phoneW, phoneH) = phoneScreenSize()
+-        val (canvasW, canvasH) = resolveCarLifeCanvas(savedResMode, initialModel, phoneW, phoneH)
++        val (canvasW, canvasH) = resolveCarLifeCanvas(savedResMode, initialModel, phoneW, phoneH, customCanvas())
+         mutableState.update {
+             it.copy(fps = settings.getInt("fps", DEFAULT_CARLIFE_FPS).takeIf { fps -> fps in carLifeFrameRates } ?: DEFAULT_CARLIFE_FPS,
+                 resolutionMode = savedResMode,
+@@ -607,6 +617,23 @@
+         settings.edit().putInt("fps", fps).apply()
+     }
+ 
++    /** 读取用户自定义画布尺寸（保存格式 "WxH"），默认 1280×504。 */
++    internal fun customCanvas(): Pair<Int, Int> {
++        val raw = settings.getString("carlife_custom_canvas", null)
++        val parts = raw?.split("x")
++        val w = parts?.getOrNull(0)?.toIntOrNull() ?: return 1280 to 504
++        val h = parts.getOrNull(1)?.toIntOrNull() ?: return 1280 to 504
++        return normalizeCustomCanvas(w, h)
++    }
++
++    /** 保存自定义画布尺寸并立即切换到自定义模式。 */
++    internal fun setCustomCanvas(width: Int, height: Int) {
++        if (source != null || output != null) return
++        val (w, h) = normalizeCustomCanvas(width, height)
++        settings.edit().putString("carlife_custom_canvas", "${w}x${h}").apply()
++        selectResolutionMode(CarLifeResolutionMode.CUSTOM)
++    }
++
+     internal fun selectResolutionMode(mode: CarLifeResolutionMode) {
+         if (source != null || output != null) return
+         val (phoneW, phoneH) = phoneScreenSize()
+@@ -613,4 +640,4 @@
+-        val (canvasW, canvasH) = resolveCarLifeCanvas(mode, state.value.model, phoneW, phoneH)
++        val (canvasW, canvasH) = resolveCarLifeCanvas(mode, state.value.model, phoneW, phoneH, customCanvas())
+         mutableState.update {
+             it.copy(resolutionMode = mode, resolvedCanvasWidth = canvasW, resolvedCanvasHeight = canvasH)
+         }
+@@ -619,7 +646,7 @@
+ 
+     internal fun resolvedCanvasFor(mode: CarLifeResolutionMode, model: InstrumentModel = state.value.model): Pair<Int, Int> {
+         val (phoneW, phoneH) = phoneScreenSize()
+-        return resolveCarLifeCanvas(mode, model, phoneW, phoneH)
++        return resolveCarLifeCanvas(mode, model, phoneW, phoneH, customCanvas())
+     }
+ 
+     private fun phoneScreenSize(): Pair<Int, Int> {
+@@ -1058,6 +1085,30 @@
+         appendLogFile(line)
+     }
+ 
++    /** 把当前日志整理成可分享的文件（放到 FileProvider 已授权的 cache/updates 目录）。 */
++    internal fun exportLogFile(): java.io.File? {
++        val source = java.io.File(filesDir, "carwithin.log")
++        if (!source.isFile) return null
++        val dir = java.io.File(cacheDir, "updates")
++        if (!dir.isDirectory && !dir.mkdirs()) return null
++        val out = java.io.File(dir, "carwithin-log.txt")
++        return synchronized(logFileLock) {
++            runCatching {
++                val header = listOf(
++                    "CarWithin 运行日志",
++                    "时间：${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date())}",
++                    "版本：${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）",
++                    "车型：${state.value.model.title}",
++                    "画布：${state.value.resolvedCanvasWidth}×${state.value.resolvedCanvasHeight}",
++                    "",
++                )
++                out.writeText(header.joinToString("\n"))
++                if (source.isFile) out.appendText(source.readText())
++                out
++            }.getOrNull()
++        }
++    }
++
+     private val logFileLock = Any()
+     private fun appendLogFile(line: String) {
+         synchronized(logFileLock) {
