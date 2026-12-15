@@ -1,0 +1,407 @@
+diff --git a/android/app/src/main/java/com/example/carwithin/StreamProfile.java b/android/app/src/main/java/com/example/carwithin/StreamProfile.java
+--- a/android/app/src/main/java/com/example/carwithin/StreamProfile.java
++++ b/android/app/src/main/java/com/example/carwithin/StreamProfile.java
+@@ -8,7 +8,7 @@
+     public enum Scale { FIT, CROP, STRETCH }
+     /** DIRECT sends the private RTP straight to UDP 5012 (five-inch / 4.3-inch). KCP wraps it in
+      *  the ikcp conv=3 reliable layer the seven-inch meter requires on the same port. */
+-    public enum Transport { DIRECT, KCP, TAILING_TCP, ZEEHO_TCP, YUNMO_TCP, KOVE_450RR_TCP, SHOUQU_JPEG_TCP, SHOUQU_SQ_TCP, ZEEHO_SE_PLUS_TCP, ZEEHO_AE2_TCP, KOVE_800X_EY_TCP, EASYCONN_TCP, NS150LA_TCP, NS150GX_TCP, NS125LA_TCP, RT150E_TCP, THINKERRIDE_TCP, EASYCONN_BLE_TCP, CFMOTO_800MTX_TCP, ZONTES_150D_TCP, NWT150_PRO_2025_TCP, ZXMOTO_820R_TCP, UFR150VVL_TCP, QJ600RS_TCP, KOVE800X_TRAVEL23_TCP, RC401_TCP, VOGE_SR250GT_TCP, ZXMOTO_500RR_TCP }
++    public enum Transport { DIRECT, KCP, TAILING_TCP, ZEEHO_TCP, YUNMO_TCP, KOVE_450RR_TCP, SHOUQU_JPEG_TCP, SHOUQU_SQ_TCP, ZEEHO_SE_PLUS_TCP, ZEEHO_AE2_TCP, KOVE_800X_EY_TCP, EASYCONN_TCP, NS150LA_TCP, NS150GX_TCP, NS125LA_TCP, RT150E_TCP, THINKERRIDE_TCP, EASYCONN_BLE_TCP, CFMOTO_800MTX_TCP, ZONTES_150D_TCP, NWT150_PRO_2025_TCP, ZXMOTO_820R_TCP, UFR150VVL_TCP, QJ600RS_TCP, KOVE800X_TRAVEL23_TCP, RC401_TCP, VOGE_SR250GT_TCP, ZXMOTO_500RR_TCP, ZONTES_150X_TCP }
+     public StreamProfile(int width,int height,int fps,int bitrate,int rotation,Scale scale) {
+         this(width,height,fps,bitrate,rotation,scale,Codec.H264,80,Transport.DIRECT,false);
+     }
+@@ -61,6 +61,10 @@
+     public static StreamProfile easyConn(int width,int height,int fps,int bitrate,Transport variant) {
+         return new StreamProfile(width,height,fps,bitrate,0,Scale.FIT,Codec.H264,80,variant);
+     }
++    /** 升仕 150X：走标准 EasyConn（Android 身份 + com.tayo.msbox），端口 10921/10920。 */
++    public static StreamProfile zontes150x(){
++        return new StreamProfile(1280,720,30,3500000,0,Scale.FIT,Codec.H264,80,Transport.ZONTES_150X_TCP);
++    }
+     boolean rc401(){return transport==Transport.RC401_TCP;}
+     boolean hondaWake(){return transport==Transport.NS150LA_TCP || transport==Transport.NS150GX_TCP;}
+     boolean hondaTft(){return transport==Transport.NS125LA_TCP || transport==Transport.RT150E_TCP;}
+@@ -70,6 +74,7 @@
+     boolean cfmoto800Mtx(){return transport==Transport.CFMOTO_800MTX_TCP;}
+     boolean easyConnBle(){return transport==Transport.EASYCONN_BLE_TCP;}
+     boolean zontes150D(){return transport==Transport.ZONTES_150D_TCP;}
++    boolean zontes150X(){return transport==Transport.ZONTES_150X_TCP;}
+     boolean ufr150Vvl(){return transport==Transport.UFR150VVL_TCP;}
+     boolean qj600Rs(){return transport==Transport.QJ600RS_TCP;}
+     boolean travel23(){return transport==Transport.KOVE800X_TRAVEL23_TCP;}
+@@ -76,4 +81,4 @@
+-    boolean easyConn(){return transport==Transport.EASYCONN_TCP || hondaWake() || hondaTft() || easyConnBle() || usesMtxHandshake() || zontes150D() || nwt150Pro2025()
++    boolean easyConn(){return transport==Transport.EASYCONN_TCP || hondaWake() || hondaTft() || easyConnBle() || usesMtxHandshake() || zontes150D() || zontes150X() || nwt150Pro2025()
+         || ufr150Vvl() || qj600Rs() || travel23() || rc401();}
+     String pxcPackage(String fallback) {
+         if (rc401()) return "net.easyconn.carman.neutral";
+@@ -80,4 +85,5 @@
+         if (ufr150Vvl()) return "com.steelmate.hjcnmoto";
++        if (zontes150X()) return "com.tayo.msbox";
+         return (transport==Transport.RT150E_TCP || easyConnBle() || zontes150D()) ? "net.easyconn.carman.easyride" :
+             hondaWake() || hondaTft() ? "com.sundirohonda.app" : fallback;
+     }
+diff --git a/android/app/src/main/java/com/example/carwithin/InstrumentOutput.kt b/android/app/src/main/java/com/example/carwithin/InstrumentOutput.kt
+--- a/android/app/src/main/java/com/example/carwithin/InstrumentOutput.kt
++++ b/android/app/src/main/java/com/example/carwithin/InstrumentOutput.kt
+@@ -61,6 +61,7 @@
+     KOVE_450_RALLY("凯越 450 Rally（实验）", StreamProfile.thinkerRide(1280, 640)),
+     KOVE_800X("凯越 800X（实验）", StreamProfile.thinkerRide(600, 1024)),
+     ZONTES_150D("升仕 150D（实验）", StreamProfile.easyConn(800, 384, 30, 3500000, StreamProfile.Transport.ZONTES_150D_TCP)),
++    ZONTES_150X("升仕 150X（实验）", StreamProfile.zontes150x()),
+     HAOJUE_UFR150_VVL("豪爵 UFR150 VVL（实验）", StreamProfile.easyConn(800, 384, 30, 4194304, StreamProfile.Transport.UFR150VVL_TCP)),
+     QJ_SAI_600_RS("钱江 26 款赛 600RS 竞技版（实验）", StreamProfile.easyConn(800, 480, 25, 3500000, StreamProfile.Transport.QJ600RS_TCP)),
+     KOVE_800X_TRAVEL_2023("凯越 800X 23 款旅行版（实验）", StreamProfile.easyConn(448, 832, 25, 3500000, StreamProfile.Transport.KOVE800X_TRAVEL23_TCP)),
+@@ -85,6 +86,7 @@
+         StreamProfile.Transport.YUNMO_TCP -> "192.168.4.1"
+         StreamProfile.Transport.KOVE_450RR_TCP, StreamProfile.Transport.KOVE_800X_EY_TCP,
+         StreamProfile.Transport.ZONTES_150D_TCP -> "192.168.13.1"
++        StreamProfile.Transport.ZONTES_150X_TCP -> "192.168.3.1"
+         StreamProfile.Transport.NWT150_PRO_2025_TCP -> "192.168.49.1"
+         else -> null
+     }
+@@ -112,7 +114,7 @@
+         ZONGSHEN_RT150E -> name?.startsWith("ZS_", ignoreCase = true) == true
+         CFMOTO_5, CFMOTO_62, CFMOTO_700MT, CFMOTO_800MT, CFMOTO_800MTX, CFMOTO_675SRR, CFMOTO_500SR ->
+             name?.matches(Regex("(?i)(?:DIRECT-)?CFMOTO[-_][A-Za-z0-9-]+")) == true
+-        BENELLI_TRK, BENELLI_552X_2024, VOGE_DS800X, VOGE_SR150C, ZONTES_150D, ZONTES_368E, ZONTES_368G, ZONTES_703RR, QJ_SRT550, KOVE_450RR_HP, KOVE_450RR_MAN_ISLAND_1, KOVE_450R_2024 -> false
++        BENELLI_TRK, BENELLI_552X_2024, VOGE_DS800X, VOGE_SR150C, ZONTES_150D, ZONTES_150X, ZONTES_368E, ZONTES_368G, ZONTES_703RR, QJ_SRT550, KOVE_450RR_HP, KOVE_450RR_MAN_ISLAND_1, KOVE_450R_2024 -> false
+         ZXMOTO_820R -> name?.matches(Regex("(?i)(?:iteAP|ZXMOTO-[A-Za-z0-9-]+)")) == true
+         HAOJUE_UFR150_VVL, QJ_SAI_600_RS, KOVE_800X_TRAVEL_2023 -> false
+         BROWSER, WUYANG_NWT150_PRO_2025 -> false
+diff --git a/android/app/src/main/java/com/example/carwithin/MainActivity.kt b/android/app/src/main/java/com/example/carwithin/MainActivity.kt
+--- a/android/app/src/main/java/com/example/carwithin/MainActivity.kt
++++ b/android/app/src/main/java/com/example/carwithin/MainActivity.kt
+@@ -141,7 +141,7 @@
+     "赛科龙" to listOf(InstrumentModel.ZONGSHEN_RT150E, InstrumentModel.ZONGSHEN_RT250, InstrumentModel.ZONGSHEN_RC401),
+     "贝纳利" to listOf(InstrumentModel.BENELLI_TRK, InstrumentModel.BENELLI_552X_2024),
+     "无极" to listOf(InstrumentModel.VOGE_DS800X, InstrumentModel.VOGE_SR150C, InstrumentModel.VOGE_SR250GT),
+-    "升仕" to listOf(InstrumentModel.ZONTES_150D, InstrumentModel.ZONTES_368E, InstrumentModel.ZONTES_368G, InstrumentModel.ZONTES_703RR),
++    "升仕" to listOf(InstrumentModel.ZONTES_150D, InstrumentModel.ZONTES_150X, InstrumentModel.ZONTES_368E, InstrumentModel.ZONTES_368G, InstrumentModel.ZONTES_703RR),
+     "豪爵" to listOf(InstrumentModel.HAOJUE_UFR150_VVL),
+     "钱江" to listOf(InstrumentModel.QJ_SRT550, InstrumentModel.QJ_SAISA_450, InstrumentModel.QJ_SAISA_550_ES, InstrumentModel.QJ_SAI_600_RS),
+     "首驱" to listOf(InstrumentModel.SHOUQU_43, InstrumentModel.SHOUQU_FIVE, InstrumentModel.SHOUQU_FIVE_JPEG, InstrumentModel.SHOUQU_62),
+diff --git a/android/app/src/main/java/com/example/carwithin/TailingConnection.java b/android/app/src/main/java/com/example/carwithin/TailingConnection.java
+--- a/android/app/src/main/java/com/example/carwithin/TailingConnection.java
++++ b/android/app/src/main/java/com/example/carwithin/TailingConnection.java
+@@ -31,6 +31,12 @@
+     private synchronized void remember(Set<String> codes, int command) {
+         if (codes.size() < 32) codes.add("0x" + Integer.toHexString(command));
+     }
++    private static String hex(byte[] b) {
++        if (b == null) return "";
++        StringBuilder s = new StringBuilder(b.length * 3);
++        for (byte x : b) s.append(String.format(Locale.ROOT, "%02x", x & 0xff)).append(' ');
++        return s.toString().trim();
++    }
+ 
+     private synchronized void logSummary() {
+         if (summaryLogged || (controlCodes.isEmpty() && mediaCodes.isEmpty())) return;
+@@ -56,6 +62,9 @@
+     private boolean qj550Es(){return profile.qj550Es();}
+     private int videoPort(){return profile.zontes150D()?10710:10920;}
+     private int mediaPort(){return profile.zontes150D()?10711:10921;}
++    /** 150X 会同时监听标准口与升仕旧口，需要按实际接入端口归类通道。 */
++    private boolean isVideoPort(int port){return profile.zontes150X() ? (port==10710||port==10920) : port==videoPort();}
++    private boolean isMediaPort(int port){return profile.zontes150X() ? (port==10711||port==10921) : port==mediaPort();}
+     private volatile int mediaWidth,mediaHeight;
+     int mediaWidth(){return mediaWidth;}
+     int mediaHeight(){return mediaHeight;}
+@@ -67,7 +76,10 @@
+     private KeyPair keys;
+     private volatile String instrumentIdentity;
+     private volatile byte[] signedIdentity;
+-    TailingConnection(android.content.Context context,P2pController.Route route,StreamProfile profile,MirrorSession.Listener listener){this.context=context;this.route=route;this.profile=profile;this.listener=listener;}
++    TailingConnection(android.content.Context context,P2pController.Route route,StreamProfile profile,MirrorSession.Listener listener){
++        this.context=context;this.route=route;this.profile=profile;this.listener=listener;
++        TailingProtocol.logger=line->listener.log(line);
++    }
+     private <T extends Closeable> T track(T c)throws IOException {
+         resources.add(c);if(closed){c.close();throw new IOException("台铃会话已停止");}return c;
+     }
+@@ -74,7 +86,17 @@
+     void start()throws Exception {
+         loadIdentity();
++        listener.log("[CW-DBG] PROFILE zontes150D=" + profile.zontes150D() + " zontes150X=" + profile.zontes150X()
++                + " easyConn=" + profile.easyConn()
++                + " videoPort=" + videoPort() + " mediaPort=" + mediaPort()
++                + " phoneType=" + (profile.zontes150D()?"iOS":"Android")
++                + " pkg=" + profile.pxcPackage(context.getPackageName()));
+         // All listeners must exist before announcing the phone to the instrument.
+-        for(int port:new int[]{10922,mediaPort(),videoPort()}) {
++        // 150X：车机可能走标准 EasyConn(10921/10920) 或升仕旧口(10711/10710)，两组全开以一次识别。
++        int[] listenPorts = profile.zontes150X()
++                ? new int[]{10922,10921,10711,10920,10710}
++                : new int[]{10922,mediaPort(),videoPort()};
++        listener.log("[CW-DBG] LISTEN ports=" + java.util.Arrays.toString(listenPorts));
++        for(int port:listenPorts) {
+             ServerSocket server=track(new ServerSocket());server.setReuseAddress(true);
+             try{server.bind(new InetSocketAddress(route.local(),port));}
+             catch(BindException e){throw new IOException(brand()+" TCP "+port+"被占用，请退出官方App投屏后重试",e);}
+@@ -84,8 +106,10 @@
+         for (int attempt=1; ; attempt++) {
+             try (Socket s=outbound(10930)) {
+                 String packageName=profile.pxcPackage(context.getPackageName());
+-                s.getOutputStream().write(TailingProtocol.message(0x70000010,new JSONObject()
+-                    .put("phoneType",profile.zontes150D()?"iOS":"Android").put("packageName",packageName).toString()));
++                String announce=new JSONObject()
++                    .put("phoneType",profile.zontes150D()?"iOS":"Android").put("packageName",packageName).toString();
++                listener.log("[CW-DBG] WAKE_TX 10930 -> " + route.remote() + " local=" + route.local() + " json=" + announce);
++                s.getOutputStream().write(TailingProtocol.message(0x70000010,announce));
+                 TailingProtocol.Message reply=TailingProtocol.read(s.getInputStream(),zeeho() || profile.easyConn());
+                 if(reply.command()!=0x70000011||!json(reply).optBoolean("status"))
+                     throw new IOException("仪表未接受投屏连接请求");
+@@ -125,7 +149,9 @@
+     }
+     private Socket outbound(int port)throws IOException {
+         Socket s=track(new Socket());if(route.network()!=null)route.network().bindSocket(s);
+-        s.bind(new InetSocketAddress(route.local(),0));s.connect(new InetSocketAddress(route.remote(),port),3000);s.setSoTimeout(3000);return s;
++        s.bind(new InetSocketAddress(route.local(),0));s.connect(new InetSocketAddress(route.remote(),port),3000);s.setSoTimeout(3000);
++        listener.log("[CW-DBG] OUTBOUND local=" + s.getLocalSocketAddress() + " remote=" + s.getRemoteSocketAddress());
++        return s;
+     }
+     private void accept(ServerSocket server,int port) {
+         try {
+@@ -133,7 +159,8 @@
+                 Socket s=track(server.accept());
+                 if(!route.remote().equals(s.getInetAddress())){s.close();continue;}
+                 s.setTcpNoDelay(true);s.setSoTimeout(10000);
+-                if(port==videoPort()){if(video!=null){s.close();continue;}video=s;videoArrived.countDown();listener.log(brand()+" "+port+" 视频通道已接入");}
++                listener.log("[CW-DBG] ACCEPT listenPort=" + port + " remote=" + s.getRemoteSocketAddress() + " local=" + s.getLocalSocketAddress());
++                if(isVideoPort(port)){if(video!=null){s.close();continue;}video=s;videoArrived.countDown();listener.log(brand()+" "+port+" 视频通道已接入");}
+                 else {listener.log(brand()+" "+port+" 通道已接入");threads.execute(()->handle(s,port));}
+             }
+         }catch(Exception e){
+@@ -140,4 +167,5 @@
+             if (!closed && profile.easyConn()) {
++                listener.log("[CW-DBG] ACCEPT_FAIL listenPort=" + port + " cause=" + e.getClass().getName());
+                 listener.log("EasyConn " + port + " 通道异常：" + e.getClass().getSimpleName() + " / " + e.getMessage());
+             }
+             fail(e);
+@@ -146,7 +174,7 @@
+     private void handle(Socket s,int port) {
+         try {
+             if (profile.easyConn()) {
+-                if (port==mediaPort()) easyConnMedia(s); else easyConnControl(s);
++                if (isMediaPort(port)) easyConnMedia(s); else easyConnControl(s);
+                 return;
+             }
+             if(port==10921) { auxiliary(s);return; }
+@@ -240,6 +268,7 @@
+             }
+         }catch(Exception e){
+             if (!closed && profile.easyConn()) {
++                listener.log("[CW-DBG] CHANNEL_FAIL port=" + port + " cause=" + e.getClass().getName());
+                 listener.log("EasyConn " + port + " 通道异常：" + e.getClass().getSimpleName() + " / " + e.getMessage());
+             }
+             fail(e);
+@@ -373,6 +402,7 @@
+     }
+ 
+     private void easyConnControl(Socket socket) throws Exception {
++        listener.log("[CW-DBG] CTRL_READY port=" + socket.getLocalPort() + " remote=" + socket.getRemoteSocketAddress());
+         if (profile.rc401()) {
+             synchronized (this) {
+                 rcControls.add(socket);
+@@ -416,9 +446,10 @@
+                 }
+                 case 0x20000 -> {
+                     sendControl(socket,command+1,request.id(),null);
+-                    if (profile.zontes150D()) {
++                    if (profile.zontes150D() || profile.zontes150X()) {
+                         sendControl(socket,0x202d0,4,null);
+                         sendControl(socket,0x20020,8,display(2));
++                        listener.log("[CW-DBG] 150X/150D 0x20000 后补发 0x202d0+0x20020 显示参数");
+                         continue;
+                     }
+                     if (profile.hondaTft() || profile.easyConnBle()) {
+@@ -453,7 +484,7 @@
+                     continue;
+                 }
+                 case 0x10040,0x10430,0x103b0,0x104a0,0x10630 -> {
+-                    if (!profile.hondaWake() && !profile.hondaTft() && !profile.rc401() && !profile.easyConnBle() && !profile.usesMtxHandshake() &&
++                    if (!profile.zontes150X() && !profile.hondaWake() && !profile.hondaTft() && !profile.rc401() && !profile.easyConnBle() && !profile.usesMtxHandshake() &&
+                         !profile.qj600Rs() && !profile.travel23() && !(profile.ufr150Vvl() && command == 0x10630)) continue;
+                     if (command == 0x10040) {
+                         if (!logged10040) {
+@@ -460,6 +491,8 @@
+                             logged10040 = true;
+                             listener.log("EasyConn 收到 0x10040");
+                         }
++                        if (profile.zontes150X())
++                            listener.log("[CW-DBG] 150X 回 0x10041 应答 0x10040 (supportFunction=" + json(request).optInt("supportFunction") + ")");
+                     } else {
+                         listener.log("EasyConn 10922 收到 0x" + Integer.toHexString(command));
+                     }
+@@ -488,6 +521,7 @@
+                 }
+                 case 0x10010 -> {
+                     JSONObject info=json(request);
++                    listener.log("[CW-DBG] 0x10010 RX (" + request.payload().length + "B) " + new String(request.payload(),StandardCharsets.UTF_8));
+                     String identity=info.optString("HUID",info.optString("huid"));
+                     int maxIdentityBytes = profile.easyConnBle() ? 117 : 245;
+                     if (identity.isEmpty() || identity.getBytes(StandardCharsets.UTF_8).length>maxIdentityBytes)
+@@ -497,7 +531,7 @@
+                     Cipher rsa=Cipher.getInstance("RSA/ECB/PKCS1Padding");
+                     rsa.init(Cipher.ENCRYPT_MODE,keys.getPrivate());
+                     byte[] signed = rsa.doFinal(identity.getBytes(StandardCharsets.UTF_8));
+-                    if (profile.zontes150D()) signedIdentity = signed;
++                    if (profile.zontes150D() || profile.zontes150X()) signedIdentity = signed;
+                     boolean easyRideLike = profile.hondaTft() || profile.easyConnBle();
+                     JSONObject replyObj=new JSONObject().put("pxcVersion","1.0.2").put("phoneUUID",phoneId)
+                         .put("phoneBrand",Build.BRAND).put("phoneModel",Build.MODEL).put("phoneOs","Android")
+@@ -506,7 +540,7 @@
+                         .put("pubkey",Base64.encodeToString(keys.getPublic().getEncoded(),Base64.NO_WRAP))
+                         .put("encryptedHUID",Base64.encodeToString(signed,Base64.NO_WRAP))
+                         .put("bluetoothName","CarWithin").put("supportH264IFrame",true)
+-                        .put("supportFunction",profile.usesMtxHandshake()?128:(easyRideLike?info.optInt("supportFunction"):0))
++                        .put("supportFunction",profile.usesMtxHandshake()?128:((easyRideLike||profile.zontes150X())?info.optInt("supportFunction"):0))
+                         .put("appVersionFingerPrint",easyRideLike?"1.0.0":"carwithin");
+                     if (profile.easyConnBle()) replyObj.put("supportFunctionEx",0);
+                     if (profile.usesMtxHandshake()) replyObj.put("supportSyncCorrectTime",false);
+@@ -588,6 +622,7 @@
+     }
+ 
+     private void easyConnMedia(Socket socket) throws Exception {
++        listener.log("[CW-DBG] MEDIA_READY port=" + socket.getLocalPort() + " remote=" + socket.getRemoteSocketAddress());
+         socket.setSoTimeout(0);
+         while (!closed) {
+             var request=TailingProtocol.readAuxiliary(socket.getInputStream());
+@@ -596,7 +631,8 @@
+             switch (request.command()) {
+                 case 16 -> {
+                     response=profile.travel23() ? travel23CaptureReply(request.payload()) : profile.zontes150D()
+-                        ? zontes150DCaptureReply(request.payload(),signedIdentity)
++                        ? zontes150DCaptureReply(request.payload(),signedIdentity) : profile.zontes150X()
++                        ? zontes150XCaptureReply(request.payload())
+                         : easyConnCaptureReply(request.payload(),profile.usesMtxHandshake());
+                     if (profile.rc401() || profile.hondaTft() || profile.transport()==StreamProfile.Transport.NS150LA_TCP || profile.easyConnBle()) {
+                         ByteBuffer.wrap(response).order(ByteOrder.LITTLE_ENDIAN).putInt(0,3);
+@@ -612,6 +648,7 @@
+                         mediaHeight=height;
+                     }
+                     listener.log("EasyConn 媒体协商："+width+"×"+height+" encoder="+replyEncoder+" (resp="+response.length+"B)");
++                    listener.log("[CW-DBG] MEDIA_CFG_REPLY reqLen=" + request.payload().length + " resp=" + hex(response));
+                 }
+                 case 48 -> response=new byte[]{3,0,0,0,1,0,0,0};
+                 case 64 -> {
+@@ -667,6 +704,23 @@
+         return reply;
+     }
+ 
++    /** 150X 自适应：车机若在配置帧第 32 字节起回带签名身份则按升仕风格回显，否则按标准 EasyConn。 */
++    private byte[] zontes150XCaptureReply(byte[] payload) throws IOException {
++        if (payload.length > 32 && signedIdentity != null) {
++            try {
++                int end = payload.length;
++                while (end > 32 && payload[end - 1] == 0) end--;
++                byte[] echo = java.util.Base64.getDecoder().decode(Arrays.copyOfRange(payload,32,end));
++                if (MessageDigest.isEqual(echo, signedIdentity)) {
++                    listener.log("[CW-DBG] MEDIA_ECHO 150X 命中签名身份回显，按升仕风格应答");
++                    return zontes150DCaptureReply(payload, signedIdentity);
++                }
++            } catch (IllegalArgumentException ignored) { /* 非签名帧，回退标准回显 */ }
++        }
++        listener.log("[CW-DBG] MEDIA_ECHO 150X 无签名身份回显，按标准 EasyConn 应答");
++        return easyConnCaptureReply(payload, profile.usesMtxHandshake());
++    }
++
+     private void auxiliary(Socket s)throws Exception {
+         InputStream in=s.getInputStream();OutputStream out=s.getOutputStream();
+         boolean configured=false;s.setSoTimeout(0);
+@@ -726,6 +780,7 @@
+                 throw new IOException("EasyConn H.264 帧格式无效");
+             if (Avc.startLength(annexB,0)==3) annexB=Avc.join(new byte[1],annexB);
+             var request=TailingProtocol.readAuxiliary(s.getInputStream());
++            listener.log("[CW-DBG] VIDEO_PULL remote=" + s.getRemoteSocketAddress() + " cmd=" + request.command() + " payloadLen=" + request.payload().length);
+             if (request.command()!=114 || request.payload().length!=0)
+                 throw new IOException("EasyConn 拉帧格式无效");
+             var out=s.getOutputStream();
+@@ -779,5 +834,5 @@
+     }
+     private void check()throws IOException {if(failure!=null)throw failure;if(closed)throw new IOException("台铃会话已停止");}
+     private void fail(Exception e){if(!closed){failure=e instanceof IOException?(IOException)e:new IOException(e);close();}}
+-    @Override public void close(){closed=true;logSummary();for(Closeable c:resources)try{c.close();}catch(IOException ignored){}threads.shutdownNow();}
++    @Override public void close(){closed=true;logSummary();TailingProtocol.logger=null;for(Closeable c:resources)try{c.close();}catch(IOException ignored){}threads.shutdownNow();}
+ }
+diff --git a/android/app/src/main/java/com/example/carwithin/TailingProtocol.java b/android/app/src/main/java/com/example/carwithin/TailingProtocol.java
+--- a/android/app/src/main/java/com/example/carwithin/TailingProtocol.java
++++ b/android/app/src/main/java/com/example/carwithin/TailingProtocol.java
+@@ -6,6 +6,18 @@
+ 
+ /** Independently implemented from the Android TL-DASH-V2 wire capture. */
+ public final class TailingProtocol {
++    // ---- frame-level debug hook (debug build only) ----
++    public interface FrameLogger { void log(String line); }
++    public static volatile FrameLogger logger;
++    private static void dbg(String line) { FrameLogger l = logger; if (l != null) l.log("[CW-DBG] " + line); }
++    private static String hex(byte[] b, int limit) {
++        int n = Math.min(b.length, limit);
++        StringBuilder s = new StringBuilder(n * 3);
++        for (int i = 0; i < n; i++) s.append(String.format(java.util.Locale.ROOT, "%02x", b[i] & 0xff)).append(' ');
++        if (b.length > n) s.append("...(").append(b.length).append("B total)");
++        return s.toString().trim();
++    }
++
+     private TailingProtocol() {}
+     public record Message(int command,int id,byte[] payload) {}
+     public record Auxiliary(int command,int token,byte[] payload) {}
+@@ -13,7 +25,9 @@
+         ByteBuffer b=ByteBuffer.wrap(exact(in,8)).order(ByteOrder.LITTLE_ENDIAN);
+         int command=b.getShort()&65535,size=b.getShort()&65535,token=b.getInt();
+         if(size>8192)throw new IOException("台铃配套帧超出支持长度");
+-        return new Auxiliary(command,token,exact(in,size));
++        byte[] payload=exact(in,size);
++        dbg("AUX_RX cmd=" + command + " size=" + size + " token=" + token + " payload=" + hex(payload,128));
++        return new Auxiliary(command,token,payload);
+     }
+     public static byte[] auxiliary(int command,int token,byte[] payload) {
+         int size=payload==null?0:payload.length;
+@@ -20,6 +34,8 @@
+         if(size>8192)throw new IllegalArgumentException("配套帧过长");
+         ByteBuffer b=ByteBuffer.allocate(8+size).order(ByteOrder.LITTLE_ENDIAN).putShort((short)command).putShort((short)size).putInt(token);
+-        if(size>0)b.put(payload);return b.array();
++        if(size>0)b.put(payload);
++        dbg("AUX_TX cmd=" + command + " token=" + token + " payload=" + hex(payload,128));
++        return b.array();
+     }
+     public static byte[] message(int command,String json) {
+         return message(command,0,json);
+@@ -31,8 +47,11 @@
+     static byte[] messageBytes(int command,int id,byte[] payload) {
+         byte[] body=payload==null?new byte[0]:payload;
+         int size=16+body.length;
+-        return ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN).putInt(command).putInt(size)
++        byte[] frame=ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN).putInt(command).putInt(size)
+                 .putInt(command^size).putInt(id).put(body).array();
++        dbg("PXC_TX cmd=0x" + Integer.toHexString(command) + " id=" + id + " size=" + size
++                + " body=" + (body.length>0 && body[0]=='{' ? new String(body,StandardCharsets.UTF_8) : hex(body,96)));
++        return frame;
+     }
+     public static Message read(InputStream in)throws IOException {
+         return read(in,false);
+@@ -42,7 +61,10 @@
+         int command=b.getInt(),size=b.getInt(),check=b.getInt(),reserved=b.getInt();
+         if(size<16||size>65536||check!=(command^size)||(!allowInstrumentTag&&reserved!=0))
+             throw new IOException("PXC 控制帧格式不匹配，命令 0x"+Integer.toHexString(command));
+-        return new Message(command,reserved,exact(in,size-16));
++        byte[] payload=exact(in,size-16);
++        dbg("PXC_RX cmd=0x" + Integer.toHexString(command) + " id=" + reserved + " size=" + size
++                + " " + (payload.length>0 && payload[0]=='{' ? new String(payload,StandardCharsets.UTF_8) : hex(payload,96)));
++        return new Message(command,reserved,payload);
+     }
+     public static byte[] exact(InputStream in,int size)throws IOException {
+         byte[] b=new byte[size];int offset=0;
+@@ -49,4 +71,11 @@
+-        while(offset<size){int n=in.read(b,offset,size-offset);if(n<0)throw new EOFException("台铃连接已关闭");offset+=n;}
++        while(offset<size){
++            int n=in.read(b,offset,size-offset);
++            if(n<0){
++                dbg("SHORT_READ need=" + size + " got=" + offset + " bytes=" + hex(java.util.Arrays.copyOf(b,offset),64));
++                throw new EOFException("台铃连接已关闭");
++            }
++            offset+=n;
++        }
+         return b;
+     }
+     public static void writeJpeg(OutputStream out,byte[] jpeg)throws IOException {
