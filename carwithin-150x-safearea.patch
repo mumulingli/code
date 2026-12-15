@@ -1,0 +1,118 @@
+--- a/android/app/src/main/java/com/example/carwithin/InstrumentOutput.kt	2026-12-15 02:33:09.019567812 +0800
++++ b/android/app/src/main/java/com/example/carwithin/InstrumentOutput.kt	2026-12-15 02:33:09.019567812 +0800
+@@ -203,7 +203,10 @@
+         override fun draw(canvas: Canvas, paint: Paint, frame: Int): Boolean = synchronized(this@VideoPreview) {
+             val picture = bitmap ?: return@synchronized false
+             if (drawn != serial) {
+-                val displayArea = displayArea.bounded(canvas.width, canvas.height)
++                val scaledArea = if (profile.transport() == StreamProfile.Transport.ZONTES_150X_TCP)
++                    displayArea.scaled(profile.width(), profile.height(), canvas.width, canvas.height)
++                else displayArea
++                val displayArea = scaledArea.bounded(canvas.width, canvas.height)
+                 val usableWidth = canvas.width - displayArea.left - displayArea.right
+                 val usableHeight = canvas.height - displayArea.top - displayArea.bottom
+                 val bounds = profile.rect(picture.width, picture.height, usableWidth, usableHeight)
+--- a/android/app/src/main/java/com/example/carwithin/MainActivity.kt	2026-12-15 02:33:09.019567812 +0800
++++ b/android/app/src/main/java/com/example/carwithin/MainActivity.kt	2026-12-15 02:33:09.019567812 +0800
+@@ -684,7 +684,8 @@
+                                                     navigationPreferences.edit().putBoolean("full_amap", enabled).apply()
+                                                 })
+                                             })
+-                                            if ((fullAmapEnabled || state.model == InstrumentModel.CFMOTO_800MTX) &&
++                                            if ((fullAmapEnabled || state.model == InstrumentModel.CFMOTO_800MTX ||
++                                                    state.model == InstrumentModel.ZONTES_150X) &&
+                                                 state.model != InstrumentModel.BROWSER) {
+                                                 Rule()
+                                                 var resolutionExpanded by remember { mutableStateOf(false) }
+@@ -694,7 +695,8 @@
+                                                     val resValue = when (state.resolutionMode) {
+                                                         CarLifeResolutionMode.PHONE_PROPORTIONAL,
+                                                         CarLifeResolutionMode.INSTRUMENT_SMOOTH,
+-                                                        CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL ->
++                                                        CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL,
++                                                        CarLifeResolutionMode.ZONTES_150X_SAFE ->
+                                                             "${state.resolutionMode.title}（${currentCanvas.first}×${currentCanvas.second}）"
+                                                         else -> state.resolutionMode.title
+                                                     }
+@@ -706,7 +708,8 @@
+                                                             val label = when (mode) {
+                                                                 CarLifeResolutionMode.PHONE_PROPORTIONAL,
+                                                                 CarLifeResolutionMode.INSTRUMENT_SMOOTH,
+-                                                                CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL ->
++                                                                CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL,
++                                                                CarLifeResolutionMode.ZONTES_150X_SAFE ->
+                                                                     if (size != null) "${mode.title} · ${size.first}×${size.second}（${mode.note}）"
+                                                                     else "${mode.title}（${mode.note}）"
+                                                                 else -> "${mode.title}（${mode.note}）"
+--- a/android/app/src/main/java/com/example/carwithin/OutputDisplayArea.kt	2026-12-15 02:33:09.019567812 +0800
++++ b/android/app/src/main/java/com/example/carwithin/OutputDisplayArea.kt	2026-12-15 02:33:09.019567812 +0800
+@@ -20,6 +20,15 @@
+             top, bottom.coerceIn(0, height - MIN_SIZE - top))
+     }
+ 
++    /** 把按参考画布设定的四边留白，等比换算到车机实际协商的编码画布。 */
++    fun scaled(fromWidth: Int, fromHeight: Int, toWidth: Int, toHeight: Int): OutputDisplayArea {
++        if (fromWidth == toWidth && fromHeight == toHeight) return this
++        val sx = toWidth.toFloat() / fromWidth
++        val sy = toHeight.toFloat() / fromHeight
++        return OutputDisplayArea((left * sx).toInt(), (right * sx).toInt(),
++            (top * sy).toInt(), (bottom * sy).toInt())
++    }
++
+     companion object {
+         const val MIN_SIZE = 64
+         fun decode(value: String?): OutputDisplayArea {
+@@ -58,7 +67,7 @@
+                 MarginControl("右", area.right, width - area.left - OutputDisplayArea.MIN_SIZE) { area = area.copy(right = it) }
+                 MarginControl("上", area.top, height - area.bottom - OutputDisplayArea.MIN_SIZE) { area = area.copy(top = it) }
+                 MarginControl("下", area.bottom, height - area.top - OutputDisplayArea.MIN_SIZE) { area = area.copy(bottom = it) }
+-                TextButton(onClick = { area = OutputDisplayArea() }) { Text("恢复默认") }
++                TextButton(onClick = { area = defaultDisplayArea(model) }) { Text("恢复默认") }
+             }
+         },
+         confirmButton = { TextButton(onClick = { apply(area) }) { Text("应用") } },
+--- a/android/app/src/main/java/com/example/carwithin/ProjectionService.kt	2026-12-15 02:33:09.019567812 +0800
++++ b/android/app/src/main/java/com/example/carwithin/ProjectionService.kt	2026-12-15 02:33:09.019567812 +0800
+@@ -36,6 +36,7 @@
+     HD_900("1600×900", "16:9 超清"),
+     HD_720("1280×720", "16:9 偏大字"),
+     SD_480("848×480", "原版小屏大字"),
++    ZONTES_150X_SAFE("升仕 150X 安全区", "1280×504·避开仪表上下栏"),
+ }
+ 
+ private val DEFAULT_CARLIFE_RESOLUTION_MODE = CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL
+@@ -42,8 +43,16 @@
+ 
+ internal fun defaultCarLifeResolutionMode(model: InstrumentModel): CarLifeResolutionMode =
+     if (model == InstrumentModel.CFMOTO_800MTX) CarLifeResolutionMode.INSTRUMENT_SMOOTH
++    else if (model == InstrumentModel.ZONTES_150X) CarLifeResolutionMode.ZONTES_150X_SAFE
+     else DEFAULT_CARLIFE_RESOLUTION_MODE
+ 
++/** 默认显示区域按 1280×720 参考画布给出，实际编码画布不同时由 VideoPreview 按比例缩放。 */
++internal fun defaultDisplayArea(model: InstrumentModel): OutputDisplayArea = when (model) {
++    InstrumentModel.KOVE_800X_HARD -> OutputDisplayArea(bottom = 30)
++    InstrumentModel.ZONTES_150X -> OutputDisplayArea(top = 72, bottom = 144)
++    else -> OutputDisplayArea()
++}
++
+ internal fun proportionalCanvasSize(
+     sourceWidth: Int,
+     sourceHeight: Int,
+@@ -90,6 +99,7 @@
+     CarLifeResolutionMode.HD_900 -> 1600 to 900
+     CarLifeResolutionMode.HD_720 -> 1280 to 720
+     CarLifeResolutionMode.SD_480 -> InstrumentOutput.WIDTH to InstrumentOutput.HEIGHT
++    CarLifeResolutionMode.ZONTES_150X_SAFE -> 1280 to 504
+ }
+ 
+ internal fun browserCanvasSize(width: Int, height: Int): Pair<Int, Int>? {
+@@ -625,8 +635,7 @@
+     internal fun displayArea(model: InstrumentModel) =
+         requireNotNull(model.profile).let { profile ->
+             val saved = settings.getString("output_area_${model.name}", null)
+-            if (saved == null && model == InstrumentModel.KOVE_800X_HARD) OutputDisplayArea(bottom = 30)
+-            else OutputDisplayArea.decode(saved)
++            (if (saved == null) defaultDisplayArea(model) else OutputDisplayArea.decode(saved))
+                 .bounded(profile.width(), profile.height())
+         }
+ 
