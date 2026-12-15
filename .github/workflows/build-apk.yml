@@ -17,6 +17,7 @@ on:
       - 'carwithin-150x-adaptation.patch'
       - 'carwithin-150x-safearea.patch'
       - 'carwithin-150x-versioning.patch'
+      - 'carwithin-150x-custom.patch'
       - '.github/workflows/build-apk.yml'
 
 permissions:
@@ -72,6 +73,7 @@ jobs:
           patch -p1 < ../carwithin-150x-adaptation.patch
           patch -p1 < ../carwithin-150x-safearea.patch
           patch -p1 < ../carwithin-150x-versioning.patch
+          patch -p1 < ../carwithin-150x-custom.patch
 
       - name: Build debug APK
         working-directory: upstream/android
