@@ -1,0 +1,201 @@
+--- a/android/app/src/main/java/com/example/carwithin/ProjectionService.kt	2026-12-15 14:10:50.718742031 +0800
++++ b/android/app/src/main/java/com/example/carwithin/ProjectionService.kt	2026-12-15 14:10:50.754744531 +0800
+@@ -304,6 +304,8 @@
+     private var browserUsesJpeg = false
+     private var browserSizingViewer: String? = null
+     private var foreground = false
++    /** 投屏期间持有部分唤醒锁，避免锁屏后系统冻结 CPU 导致 H.264 解码输入缓冲区超时。 */
++    private var wakeLock: android.os.PowerManager.WakeLock? = null
+     private var autoOutput = false
+     private val recovery = TransportRecovery()
+     private var needsVehicleNavigation = false
+@@ -1100,6 +1102,7 @@
+                     "版本：${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）",
+                     "车型：${state.value.model.title}",
+                     "画布：${state.value.resolvedCanvasWidth}×${state.value.resolvedCanvasHeight}",
++                    "显示区域：${displayArea(state.value.model).encode()}（左,右,上,下 / 按 profile 参考画布）",
+                     "",
+                 )
+                 out.writeText(header.joinToString("\n"))
+@@ -1138,8 +1141,21 @@
+             .build()
+         startForeground(1, notification)
+         foreground = true
++        acquireWakeLock()
+     }
+ 
++    private fun acquireWakeLock() {
++        if (wakeLock?.isHeld == true) return
++        val power = getSystemService(android.os.PowerManager::class.java) ?: return
++        wakeLock = power.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "CarWithin::projection")
++            .apply { setReferenceCounted(false); acquire(10 * 60 * 1000L) }
++    }
++
++    private fun releaseWakeLock() {
++        wakeLock?.let { if (it.isHeld) it.release() }
++        wakeLock = null
++    }
++
+     private fun releaseForegroundIfIdle() {
+         if (source == null && output == null && foreground) {
+             foreground = false
+@@ -1146,3 +1162,4 @@
++            releaseWakeLock()
+             stopForeground(STOP_FOREGROUND_REMOVE)
+             stopSelf()
+         }
+@@ -1149,6 +1166,7 @@
+     }
+ 
+     override fun onDestroy() {
++        releaseWakeLock()
+         main.removeCallbacks(retryAntBattery)
+         main.removeCallbacks(stopBatteryDiscoveryTask)
+         thinkerRideScanner.stop()
+@@ -1324,6 +1342,8 @@
+             val failed = instrumentDecoder
+             dispatch {
+                 if (failed !== instrumentDecoder) return@dispatch
++                // 真正的解码错误（如帧大于缓冲区/启动失败）才停输出；
++                // 输入缓冲区超时的瞬态故障走 onDecoderStalled 自恢复，不在这里处理。
+                 stopOutput("仪表转码失败 · " + message)
+                 record(message)
+             }
+@@ -1330,4 +1350,11 @@
+         }
++        override fun onDecoderStalled(message: String) {
++            // 锁屏/省电导致输入缓冲区偶发超时：解码器已自行软重置，
++            // 这里只请求关键帧让它重建，绝不停止投屏。
++            record(message)
++            instrumentWaitingForKey = true
++            receiver.execute { if (!closed) requestFrame() }
++        }
+ 
+         override fun onBitmap(bitmap: Bitmap) = preview.update(bitmap)
+         override fun onFrameRendered(totalFrames: Long, luminance: Int) = Unit
+--- a/android/app/src/main/java/com/example/carwithin/vendor/media/H264Decoder.java	2026-12-15 14:10:50.718742031 +0800
++++ b/android/app/src/main/java/com/example/carwithin/vendor/media/H264Decoder.java	2026-12-15 14:10:50.754744531 +0800
+@@ -27,6 +27,13 @@
+         void onBitmap(Bitmap bitmap);
+ 
+         void onDecoderError(String message);
++
++        /**
++         * 解码器输入缓冲区超时（常见于锁屏后系统冻结主线程/省电策略）。
++         * 这属于可恢复的瞬态故障：解码器已自行重置，等待下一个关键帧重建，
++         * 上层只应请求关键帧，绝不能因此停止投屏。
++         */
++        default void onDecoderStalled(String reason) {}
+     }
+ 
+     private static final int COLOR_FormatYUV420Flexible = 0x7F420888;
+@@ -40,6 +47,8 @@
+     private MediaCodec.BufferInfo bufferInfo;
+     private boolean started;
+     private boolean released;
++    /** 软恢复后为 true：必须等一个完整关键帧（SPS+PPS+IDR）才重建，避免用残缺帧启动花屏。 */
++    private boolean waitingForIdr;
+     private int width;
+     private int height;
+ 
+@@ -104,6 +113,9 @@
+         }
+         try {
+             if (!started) {
++                // 软恢复后必须先拿到带 SPS/PPS 的关键帧；普通 P/B 帧直接丢弃，
++                // 否则会用缺参考帧的数据重建 codec，导致花屏或再次卡死。
++                if (waitingForIdr && !isKeyFrame(data, offset, length)) return;
+                 if (!scanConfig(data, offset, length)) {
+                     return; // 还没拿到 SPS/PPS：先丢帧
+                 }
+@@ -110,8 +122,15 @@
+                 if (!startDecoder(fallbackWidth, fallbackHeight)) {
+                     return;
+                 }
++                waitingForIdr = false;
+             }
+-            queue(data, offset, length, ptsUs);
++            if (!queue(data, offset, length, ptsUs)) {
++                // 输入缓冲区偶发超时（锁屏/省电冻结所致）：软重置后请求关键帧重建，
++                // 不再当成致命错误上报，避免误停整个投屏。
++                resetForRecovery();
++                listener.onDecoderStalled("解码器输入缓冲区超时，已自恢复并等待关键帧");
++                return;
++            }
+             drain();
+         } catch (Throwable t) {
+             listener.onDecoderError("解码异常：" + t);
+@@ -119,6 +138,46 @@
+         }
+     }
+ 
++    /**
++     * 仅重置 codec 本体，保留 decoder 对象与 sps/pps 以便后续关键帧重建。
++     * 与 release() 的区别：不设置 released，不释放 bitmap 缓冲，投屏可无缝续上。
++     */
++    private void resetForRecovery() {
++        if (codec != null) {
++            try {
++                codec.stop();
++            } catch (Throwable ignored) {
++            }
++            try {
++                codec.release();
++            } catch (Throwable ignored) {
++            }
++            codec = null;
++        }
++        started = false;
++        lastRenderNs = 0;
++        sps = null;
++        pps = null;
++        waitingForIdr = true;
++    }
++
++    /** 扫描 Annex-B 流里是否存在 IDR 关键帧（NAL type 5）。 */
++    private static boolean isKeyFrame(byte[] b, int off, int len) {
++        int end = off + len - 4;
++        for (int i = off; i < end; i++) {
++            int nalStart;
++            if (b[i] == 0 && b[i + 1] == 0 && b[i + 2] == 1) {
++                nalStart = i + 3;
++            } else if (b[i] == 0 && b[i + 1] == 0 && b[i + 2] == 0 && b[i + 3] == 1) {
++                nalStart = i + 4;
++            } else {
++                continue;
++            }
++            if (nalStart < off + len && (b[nalStart] & 0x1F) == 5) return true;
++        }
++        return false;
++    }
++
+     // ------------------------------------------------------------ 初始化
+ 
+     private boolean scanConfig(byte[] b, int off, int len) {
+@@ -187,14 +246,14 @@
+ 
+     // ------------------------------------------------------------ 解码
+ 
+-    private void queue(byte[] data, int off, int len, long ptsUs) {
+-        int index = codec.dequeueInputBuffer(8000);
++    private boolean queue(byte[] data, int off, int len, long ptsUs) {
++        int index = codec.dequeueInputBuffer(4000);
+         if (index < 0) {
+             drain();
+-            index = codec.dequeueInputBuffer(40000);
++            index = codec.dequeueInputBuffer(4000);
+         }
+         if (index < 0) {
+-            throw new IllegalStateException("解码器输入缓冲区超时");
++            return false; // 输入缓冲区暂时不可用，交给 feed 软恢复
+         }
+         ByteBuffer in = codec.getInputBuffer(index);
+         if (in == null || in.capacity() < len) {
+@@ -203,6 +262,7 @@
+         in.clear();
+         in.put(data, off, len);
+         codec.queueInputBuffer(index, 0, len, ptsUs, 0);
++        return true;
+     }
+ 
+     private void drain() {
