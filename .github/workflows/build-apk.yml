@@ -20,6 +20,7 @@ on:
       - 'carwithin-150x-custom.patch'
       - 'carwithin-150x-stability.patch'
       - 'carwithin-150x-fullscreen.patch'
+      - 'carwithin-150x-ime.patch'
       - '.github/workflows/build-apk.yml'
 
 permissions:
@@ -83,6 +84,7 @@ jobs:
           patch -p1 < ../carwithin-150x-custom.patch
           patch -p1 < ../carwithin-150x-stability.patch
           patch -p1 < ../carwithin-150x-fullscreen.patch
+          patch -p1 < ../carwithin-150x-ime.patch
 
       - name: Build debug APK
         working-directory: upstream/android
