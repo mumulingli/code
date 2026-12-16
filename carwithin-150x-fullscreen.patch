@@ -1,0 +1,75 @@
+diff --git a/android/app/src/main/java/com/example/carwithin/MainActivity.kt b/android/app/src/main/java/com/example/carwithin/MainActivity.kt
+--- a/android/app/src/main/java/com/example/carwithin/MainActivity.kt
++++ b/android/app/src/main/java/com/example/carwithin/MainActivity.kt
+@@ -122,6 +122,9 @@
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.draw.clip
+ import androidx.compose.ui.graphics.Color as UiColor
++import androidx.core.view.WindowCompat
++import androidx.core.view.WindowInsetsCompat
++import androidx.core.view.WindowInsetsControllerCompat
+ import androidx.compose.ui.res.painterResource
+ import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.text.style.TextAlign
+@@ -469,6 +472,23 @@
+                 requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+             }
+         }
++        // 150X fullscreen: hide the status bar so the projected picture is not covered.
++        // BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE lets a top-edge swipe temporarily reveal
++        // the bar (time/battery/notifications); it auto-hides again. System back still exits.
++        DisposableEffect(inFullscreen) {
++            val controller = WindowCompat.getInsetsController(window, window.decorView)
++            if (inFullscreen) {
++                controller.systemBarsBehavior =
++                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
++                controller.hide(WindowInsetsCompat.Type.statusBars())
++            } else {
++                controller.show(WindowInsetsCompat.Type.statusBars())
++            }
++            onDispose {
++                WindowCompat.getInsetsController(window, window.decorView)
++                    .show(WindowInsetsCompat.Type.statusBars())
++            }
++        }
+         if (inFullscreen) {
+             BoxWithConstraints(Modifier.fillMaxSize().background(UiColor(0xFF030819))) {
+                 val videoRatio = state.width.toFloat() / state.height.coerceAtLeast(1)
+@@ -484,9 +504,8 @@
+                     BatteryOverlay(card, Modifier.fillMaxSize())
+                 }
+                 if (!floatingPreview) {
+-                    TextButton(onClick = { back() }, modifier = Modifier.align(Alignment.TopStart).safeDrawingPadding()) {
+-                        Text("‹ 完成", color = UiColor.White)
+-                    }
++                    // 150X: "完成" removed — system back gesture already exits fullscreen.
++                    // Keep the floating-window button small + semi-transparent to avoid mis-taps.
+                     if (state.carLifeRunning && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+                         TextButton(onClick = {
+                             openFloatingWindow(state)
+@@ -493,5 +512,6 @@
+                         }, modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding()) {
+-                            Text("悬浮窗", color = UiColor.White)
++                            Text("悬浮窗", color = UiColor.White.copy(alpha = 0.55f),
++                                style = MaterialTheme.typography.labelSmall)
+                         }
+                     }
+                 }
+@@ -755,6 +775,17 @@
+                                                                     label = { Text("高度 240–1080") },
+                                                                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                                                         keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
++                                                                TextButton(onClick = {
++                                                                    val model = state.model
++                                                                    val profile = model.profile
++                                                                    val area = service?.displayArea(model)
++                                                                    if (profile != null && area != null) {
++                                                                        val w = (profile.width() - area.left - area.right) / 2 * 2
++                                                                        val h = (profile.height() - area.top - area.bottom) / 2 * 2
++                                                                        customWidth = w.coerceIn(320, 1920).toString()
++                                                                        customHeight = h.coerceIn(240, 1080).toString()
++                                                                    }
++                                                                }) { Text("智能计算（按画布减四边留白）") }
+                                                                 if (!valid) Text("请输入有效尺寸，或点下方恢复默认 1280×504。",
+                                                                     style = MaterialTheme.typography.bodySmall,
+                                                                     color = MaterialTheme.colorScheme.error)
