@@ -19,6 +19,7 @@ on:
       - 'carwithin-150x-versioning.patch'
       - 'carwithin-150x-custom.patch'
       - 'carwithin-150x-stability.patch'
+      - 'carwithin-150x-fullscreen.patch'
       - '.github/workflows/build-apk.yml'
 
 permissions:
@@ -65,8 +66,13 @@ jobs:
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           echo "本次版本：$NAME (versionCode=$CODE)"
 
-      - name: Clone upstream CarWithin
-        run: git clone --depth 1 https://github.com/xmz28/CarWithin.git upstream
+      - name: Clone upstream CarWithin (pinned baseline)
+        run: |
+          git clone https://github.com/xmz28/CarWithin.git upstream
+          cd upstream
+          # Patches are based on this exact commit; upstream main moved to 1.2.0
+          # and would make our hunks fail. Keep the verified baseline.
+          git checkout 2b17cab402d4fd8b9a16480211a870d42e471d7f
 
       - name: Apply 150X patches
         working-directory: upstream
@@ -76,6 +82,7 @@ jobs:
           patch -p1 < ../carwithin-150x-versioning.patch
           patch -p1 < ../carwithin-150x-custom.patch
           patch -p1 < ../carwithin-150x-stability.patch
+          patch -p1 < ../carwithin-150x-fullscreen.patch
 
       - name: Build debug APK
         working-directory: upstream/android
